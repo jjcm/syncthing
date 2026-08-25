@@ -14,7 +14,17 @@ angular.module('syncthing.core')
         var restartExpectedFrom = 0;
         var restartExpectedUntil = 0;
 
+        var controllerInitialized = false;
         function initController() {
+            if (controllerInitialized) {
+                return;
+            }
+            controllerInitialized = true;
+
+            // Compile the deferred modal views once boot has settled, or
+            // right away if something asks for one earlier (see showModal).
+            $timeout(loadDeferredModals, 3000);
+
             LocaleService.autoConfigLocale();
 
             if (!$scope.authenticated) {
@@ -3526,12 +3536,19 @@ angular.module('syncthing.core')
             return translation;
         };
 
+        // The modal views in index.html sit behind ng-if="modalsDeferredReady"
+        // so that their templates are neither fetched nor compiled during
+        // boot; the dashboard renders without them.
+        $scope.modalsDeferredReady = false;
+        function loadDeferredModals() {
+            $scope.modalsDeferredReady = true;
+        }
+
         $scope.modalLoaded = function () {
-            // once all modal elements have been processed
-            if ($('modal').length === 0) {
-                // pseudo main. called on all definitions assigned
-                initController();
-            }
+            // Historically this deferred controller start until all modal
+            // views were compiled; the modals are now compiled after boot
+            // instead, and this remains only as a hook for the modal
+            // directive.
         };
 
         $scope.toggleUnits = function () {
@@ -3799,7 +3816,24 @@ angular.module('syncthing.core')
         var previousModalState = '';
         var previousModalID = '';
 
+        var showModalRetries = {};
         function showModal(modalID) {
+            if (!$(modalID).hasClass('modal')) {
+                // The deferred modal views may not be compiled yet: the
+                // element is either missing entirely or is still the raw
+                // <modal> element that the modal directive has not yet
+                // replaced with the actual dialog. Load the deferred
+                // views and retry until this one is ready.
+                showModalRetries[modalID] = (showModalRetries[modalID] || 0) + 1;
+                if (showModalRetries[modalID] > 100) {
+                    console.error("showModal: no such modal", modalID);
+                    return;
+                }
+                loadDeferredModals();
+                $timeout(function () { showModal(modalID); }, 50);
+                return;
+            }
+            delete showModalRetries[modalID];
             if (($(modalID).data('bs.modal') || {}).isShown) {
                 return;
             }
@@ -3848,6 +3882,10 @@ angular.module('syncthing.core')
                     }).modal(modalState);
             }
         };
+
+        // Start the app: kick off data fetching right away. The modal
+        // views are compiled separately, after boot.
+        initController();
     })
     .directive('shareTemplate', function () {
         return {

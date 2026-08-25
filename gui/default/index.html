@@ -1018,6 +1018,11 @@
     </div> <!-- /container -->
   </div> <!-- /ng-cloak -->
 
+  <!-- The modal views are only compiled after the first render, keeping
+       their template fetches and compilation off the boot critical path.
+       showModal() in the controller waits for a modal that is requested
+       before this has happened. -->
+  <div ng-if="modalsDeferredReady">
   <ng-include src="'syncthing/core/networkErrorDialogView.html'"></ng-include>
   <ng-include src="'syncthing/core/httpErrorDialogView.html'"></ng-include>
   <ng-include src="'syncthing/core/restartingDialogView.html'"></ng-include>
@@ -1048,6 +1053,7 @@
   <ng-include src="'syncthing/device/removeDeviceDialogView.html'"></ng-include>
   <ng-include src="'syncthing/core/logViewerModalView.html'"></ng-include>
   <ng-include src="'syncthing/device/shareDeviceIdDialogView.html'"></ng-include>
+  </div>
 
   <!-- vendor scripts -->
   <script type="text/javascript" src="vendor/jquery/jquery-3.7.1.js"></script>
