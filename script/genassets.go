@@ -23,6 +23,7 @@ import (
 	"text/template"
 	"time"
 
+	"github.com/andybalholm/brotli"
 	"github.com/tdewolff/minify/v2"
 	minjs "github.com/tdewolff/minify/v2/js"
 )
@@ -45,6 +46,9 @@ func Assets() map[string]assets.Asset {
 	ret["{{$asset.Name}}"] = assets.Asset{
 		Content:  {{$asset.Data}},
 		Gzipped:  {{$asset.Gzipped}},
+{{- if $asset.Brotli}}
+		Brotli:   {{$asset.Brotli}},
+{{- end}}
 		Length:   {{$asset.Length}},
 		Filename: {{$asset.Name | printf "%q"}},
 		Modified: t,
@@ -60,6 +64,7 @@ type asset struct {
 	Data    string
 	Length  int
 	Gzipped bool
+	Brotli  string
 }
 
 var assets []asset
@@ -113,6 +118,19 @@ func walkerFor(basePath string) filepath.WalkFunc {
 			// while PNG and WOFF files are left uncompressed.
 			// lib/assets detects gzip and sets headers/decompresses.
 			gzipped := buf.Len() < len(data)
+
+			// Also keep a brotli-compressed version when it beats
+			// whatever would be served otherwise; lib/assets serves it
+			// to clients that accept the br encoding.
+			var brBuf bytes.Buffer
+			bw := brotli.NewWriterLevel(&brBuf, brotli.BestCompression)
+			bw.Write(data)
+			bw.Close()
+			brotlied := ""
+			if brBuf.Len() < buf.Len() && brBuf.Len() < len(data) {
+				brotlied = fmt.Sprintf("%q", brBuf.String())
+			}
+
 			if gzipped {
 				data = buf.Bytes()
 			}
@@ -122,6 +140,7 @@ func walkerFor(basePath string) filepath.WalkFunc {
 				Data:    fmt.Sprintf("%q", string(data)),
 				Length:  length,
 				Gzipped: gzipped,
+				Brotli:  brotlied,
 			})
 		}
 

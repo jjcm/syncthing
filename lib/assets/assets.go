@@ -26,6 +26,7 @@ import (
 type Asset struct {
 	Content  string // Contents of asset, possibly gzipped.
 	Gzipped  bool
+	Brotli   string    // Brotli-compressed contents, if beneficial.
 	Length   int       // Length of (decompressed) Content.
 	Filename string    // Original filename, determines Content-Type.
 	Modified time.Time // Determines ETag and Last-Modified.
@@ -56,6 +57,10 @@ func Serve(w http.ResponseWriter, r *http.Request, asset Asset) {
 	}
 
 	switch {
+	case asset.Brotli != "" && strings.Contains(r.Header.Get("Accept-Encoding"), "br"):
+		header.Set("Content-Encoding", "br")
+		header.Set("Content-Length", strconv.Itoa(len(asset.Brotli)))
+		io.WriteString(w, asset.Brotli)
 	case !asset.Gzipped:
 		header.Set("Content-Length", strconv.Itoa(len(asset.Content)))
 		io.WriteString(w, asset.Content)
