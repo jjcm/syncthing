@@ -2886,6 +2886,34 @@ angular.module('syncthing.core')
             });
         };
 
+        // Lazily loaded scripts and stylesheets, keyed by URL. These are
+        // only needed by rarely used parts of the UI (e.g. the restore
+        // versions modal) and are kept off the initial page load.
+        var lazyAssets = {};
+        function lazyLoadAsset(url, kind) {
+            if (!lazyAssets[url]) {
+                lazyAssets[url] = $q(function (resolve, reject) {
+                    var el;
+                    if (kind === 'css') {
+                        el = document.createElement('link');
+                        el.rel = 'stylesheet';
+                        el.href = url;
+                    } else {
+                        el = document.createElement('script');
+                        el.src = url;
+                    }
+                    el.onload = function () { resolve(); };
+                    el.onerror = function () {
+                        delete lazyAssets[url];
+                        el.parentNode.removeChild(el);
+                        reject(new Error('failed to load ' + url));
+                    };
+                    document.head.appendChild(el);
+                });
+            }
+            return lazyAssets[url];
+        }
+
         function resetRestoreVersions() {
             $scope.restoreVersions = {
                 folder: null,
@@ -2970,6 +2998,12 @@ angular.module('syncthing.core')
                     });
                     showModal('#restoreVersions');
 
+                    var assetsReceived = $q.all([
+                        lazyLoadAsset('vendor/daterangepicker/daterangepicker.css', 'css'),
+                        lazyLoadAsset('vendor/daterangepicker/daterangepicker.js', 'js'),
+                        lazyLoadAsset('vendor/fancytree/jquery.fancytree-all-deps.js', 'js')
+                    ]);
+
                     var dataReceived = $http.get(urlbase + '/folder/versions?folder=' + encodeURIComponent($scope.restoreVersions.folder))
                         .success(function (data) {
                             $.each(data, function (key, values) {
@@ -2985,7 +3019,7 @@ angular.module('syncthing.core')
                             $scope.restoreVersions.versions = data;
                         });
 
-                    $q.all([dataReceived, modalShown.promise]).then(function () {
+                    $q.all([dataReceived, modalShown.promise, assetsReceived]).then(function () {
                         $timeout(function () {
                             if (closed) {
                                 resetRestoreVersions();
